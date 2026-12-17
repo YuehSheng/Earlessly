@@ -123,6 +123,28 @@ const playCowbell: Voice = (ctx, time, dest, gain) => {
   g.connect(dest);
 };
 
+// Gong: inharmonic sine partials with a long decay.
+const playGong: Voice = (ctx, time, dest, gain) => {
+  const base = 110;
+  const partials: [number, number][] = [[1, 1], [1.5, 0.6], [2.32, 0.5], [3.1, 0.35], [4.2, 0.2]];
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(gain * 0.5, time + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 1.6);
+  partials.forEach(([r, a]) => {
+    const o = ctx.createOscillator();
+    const pg = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = base * r;
+    pg.gain.value = a;
+    o.connect(pg);
+    pg.connect(g);
+    o.start(time);
+    o.stop(time + 1.7);
+  });
+  g.connect(dest);
+};
+
 export const DRUM_PLAYERS: Record<DrumVoice, Voice> = {
   kick: playKick,
   snare: playSnare,
@@ -130,9 +152,10 @@ export const DRUM_PLAYERS: Record<DrumVoice, Voice> = {
   openHat: playHat(0.32),
   clap: playClap,
   cowbell: playCowbell,
+  gong: playGong,
 };
 
-export const DRUM_VOICE_ORDER: DrumVoice[] = ['kick', 'snare', 'closedHat', 'openHat', 'clap', 'cowbell'];
+export const DRUM_VOICE_ORDER: DrumVoice[] = ['kick', 'snare', 'closedHat', 'openHat', 'clap', 'cowbell', 'gong'];
 
 export const DRUM_VOICE_LABELS: Record<DrumVoice, string> = {
   kick: 'Kick',
@@ -141,4 +164,5 @@ export const DRUM_VOICE_LABELS: Record<DrumVoice, string> = {
   openHat: 'Open',
   clap: 'Clap',
   cowbell: 'Bell',
+  gong: 'Gong',
 };

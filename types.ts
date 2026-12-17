@@ -207,7 +207,7 @@ export interface PitchMatchResult {
 }
 
 // Drum Machine Types
-export type DrumVoice = 'kick' | 'snare' | 'closedHat' | 'openHat' | 'clap' | 'cowbell';
+export type DrumVoice = 'kick' | 'snare' | 'closedHat' | 'openHat' | 'clap' | 'cowbell' | 'gong';
 
 export const DRUM_STEPS = 16; // sixteenth-notes in a 4/4 bar (default / max grid width)
 

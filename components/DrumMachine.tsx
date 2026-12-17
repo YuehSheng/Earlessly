@@ -56,11 +56,24 @@ const seedPatternA = (): DrumPattern => {
   return p;
 };
 
+// Marching groove: 8 beats x 4 sixteenths. O = hit, _ = rest. Gong on beats 1 and 8.
+const MARCH_KICK_SNARE = 'OOOO O__O O_O_ O___ OOOO OO_O OOOO O_O_';
+const marchPattern = (): DrumPattern => {
+  const p = emptyPattern(110, 0, 8, 4);
+  const hits = MARCH_KICK_SNARE.replace(/ /g, '');
+  const drum = p.tracks.find(t => t.voice === 'snare')!;
+  [...hits].forEach((c, i) => { drum.steps[i] = c === 'O'; });
+  const gong = p.tracks.find(t => t.voice === 'gong')!;
+  gong.steps[0] = true;
+  gong.steps[28] = true;
+  return p;
+};
+
 const defaultBank = (): DrumBank => ({
   active: 'A',
   slots: {
     A: seedPatternA(),
-    B: emptyPattern(120, 0),
+    B: marchPattern(),
     C: emptyPattern(95, 0.2),
     D: emptyPattern(140, 0),
   },
@@ -100,6 +113,8 @@ const loadBank = (): DrumBank => {
         });
       }
     });
+    // Older saves have an empty slot B: fill it with the marching groove.
+    if (parsed.slots.B.tracks.every(t => t.steps.every(x => !x))) parsed.slots.B = marchPattern();
     if (!SLOTS.includes(parsed.active)) parsed.active = 'A';
     return parsed;
   } catch {
