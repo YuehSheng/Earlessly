@@ -53,6 +53,9 @@ export interface SpeedTrainerSettings {
   enabled: boolean;
   barCount: number;
   increment: number;
+  downBarCount: number; // bars to wait before the decrease step
+  decrement: number;    // BPM removed after downBarCount bars (0 = no decrease)
+  phase: 'up' | 'down'; // which step comes next
   currentBarTracker: number;
 }
 
@@ -225,9 +228,9 @@ export const meterSteps = (meter: DrumMeter): number =>
 //   subdivisions — one entry per beat = how many cells that beat holds
 // Grid width = sum(subdivisions); beats per bar = subdivisions.length.
 export const BEATS_PER_BAR_OPTIONS: { value: number; label: string }[] = [
-  { value: 2, label: '2 拍' },
   { value: 3, label: '3 拍' },
   { value: 4, label: '4 拍' },
+  { value: 8, label: '8 拍' },
 ];
 
 // Choices offered when cycling/picking a single beat's subdivision.

@@ -374,7 +374,7 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
 
       {/* ===== Step grid ===== */}
       <div className="card p-2 sm:p-3 overflow-x-auto">
-        <div className="min-w-[680px] space-y-1.5">
+        <div className="space-y-1.5" style={{ minWidth: subdivisions.length > 4 ? 1000 : 680 }}>
           {/* Header: one control per beat. Click to cycle that beat's subdivision. */}
           <div className="flex items-center gap-2 pl-[200px] pr-1">
             {subdivisions.map((sub, b) => (
