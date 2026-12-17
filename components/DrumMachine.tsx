@@ -230,6 +230,13 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
     updatePattern(p => ({ ...p, tracks: p.tracks.map(t => ({ ...t, steps: new Array(t.steps.length).fill(false) })) }));
   };
 
+  // Restore the active slot to its built-in default; other slots are untouched.
+  const resetPattern = () => {
+    if (!window.confirm(`將 Pattern ${bank.active} 恢復成預設內容？目前的編輯會被覆蓋。`)) return;
+    const fresh = defaultBank().slots[bank.active];
+    updatePattern(() => fresh);
+  };
+
   const setBpm = (bpm: number) => updatePattern(p => ({ ...p, bpm }));
   const setSwingValue = (swing: number) => updatePattern(p => ({ ...p, swing }));
 
@@ -413,6 +420,13 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
           aria-label="清空當前 pattern"
         >
           <Trash2 size={12} /> Clear
+        </button>
+        <button
+          onClick={resetPattern}
+          className="btn-ghost px-2.5 py-2 flex items-center gap-1.5 text-xs"
+          aria-label="恢復當前 pattern 為預設內容"
+        >
+          <RotateCcw size={12} /> 恢復預設
         </button>
       </div>
 
