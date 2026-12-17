@@ -66,6 +66,12 @@ const marchPattern = (): DrumPattern => {
   const gong = p.tracks.find(t => t.voice === 'gong')!;
   gong.steps[0] = true;
   gong.steps[28] = true;
+  const fill = (voice: DrumVoice, str: string) => {
+    const t = p.tracks.find(x => x.voice === voice)!;
+    [...str.replace(/ /g, '')].forEach((c, i) => { t.steps[i] = c === 'O'; });
+  };
+  fill('cymbal', 'O___ O___ O_O_ O___ O___ O___ O_O_ O___');
+  fill('xiang', 'O___ ___O O___ ___O O__O O__O O__O O_O_');
   return p;
 };
 
@@ -114,7 +120,11 @@ const loadBank = (): DrumBank => {
       }
     });
     // Older saves have an empty slot B: fill it with the marching groove.
-    if (parsed.slots.B.tracks.every(t => t.steps.every(x => !x))) parsed.slots.B = marchPattern();
+    // Also upgrade the earlier gong-only version (no cymbal/xiang hits yet).
+    const bTracks = parsed.slots.B.tracks;
+    const bHasExtra = bTracks.some(t => (t.voice === 'cymbal' || t.voice === 'xiang') && t.steps.some(x => x));
+    const bOnlyMarch = bTracks.every(t => t.steps.every(x => !x) || t.voice === 'snare' || t.voice === 'gong');
+    if (!bHasExtra && bOnlyMarch) parsed.slots.B = marchPattern();
     if (!SLOTS.includes(parsed.active)) parsed.active = 'A';
     return parsed;
   } catch {

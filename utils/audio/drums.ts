@@ -145,6 +145,57 @@ const playGong: Voice = (ctx, time, dest, gain) => {
   g.connect(dest);
 };
 
+// 小鈔 (small hand cymbal): bright noise with a short ring plus a metallic partial.
+const playCymbal: Voice = (ctx, time, dest, gain) => {
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 5000;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(gain * 0.6, time + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.5);
+  noise.connect(hp);
+  hp.connect(g);
+  g.connect(dest);
+  noise.start(time);
+  noise.stop(time + 0.5);
+  [3400, 5100, 7300].forEach(f => {
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'square';
+    o.frequency.value = f;
+    og.gain.setValueAtTime(gain * 0.06, time);
+    og.gain.exponentialRampToValueAtTime(0.0001, time + 0.35);
+    o.connect(og);
+    og.connect(dest);
+    o.start(time);
+    o.stop(time + 0.4);
+  });
+};
+
+// 響盞 (small gong / bowl): bright, higher-pitched inharmonic partials, medium decay.
+const playXiang: Voice = (ctx, time, dest, gain) => {
+  const base = 520;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(gain * 0.4, time + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.7);
+  [[1, 1], [2.4, 0.6], [3.9, 0.35], [5.6, 0.2]].forEach(([r, a]) => {
+    const o = ctx.createOscillator();
+    const pg = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = base * r;
+    pg.gain.value = a;
+    o.connect(pg);
+    pg.connect(g);
+    o.start(time);
+    o.stop(time + 0.75);
+  });
+  g.connect(dest);
+};
+
 export const DRUM_PLAYERS: Record<DrumVoice, Voice> = {
   kick: playKick,
   snare: playSnare,
@@ -153,9 +204,11 @@ export const DRUM_PLAYERS: Record<DrumVoice, Voice> = {
   clap: playClap,
   cowbell: playCowbell,
   gong: playGong,
+  cymbal: playCymbal,
+  xiang: playXiang,
 };
 
-export const DRUM_VOICE_ORDER: DrumVoice[] = ['kick', 'snare', 'closedHat', 'openHat', 'clap', 'cowbell', 'gong'];
+export const DRUM_VOICE_ORDER: DrumVoice[] = ['kick', 'snare', 'closedHat', 'openHat', 'clap', 'cowbell', 'gong', 'cymbal', 'xiang'];
 
 export const DRUM_VOICE_LABELS: Record<DrumVoice, string> = {
   kick: 'Kick',
@@ -165,4 +218,6 @@ export const DRUM_VOICE_LABELS: Record<DrumVoice, string> = {
   clap: 'Clap',
   cowbell: 'Bell',
   gong: 'Gong',
+  cymbal: 'Cymbal',
+  xiang: 'Xiang',
 };
