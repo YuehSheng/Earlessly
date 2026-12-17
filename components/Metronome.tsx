@@ -213,7 +213,7 @@ const Metronome: React.FC<MetronomeProps> = ({ volume, setVolume }) => {
   const [polyA, setPolyA] = useState(3);
   const [polyB, setPolyB] = useState(4);
   const [trainerSettings, setTrainerSettings] = useState<SpeedTrainerSettings>({
-    enabled: false, barCount: 4, increment: 5, currentBarTracker: 0
+    enabled: false, barCount: 4, increment: 2, downBarCount: 4, decrement: 1, phase: 'up', currentBarTracker: 0
   });
   const [currentStepIndex, setCurrentStepIndex] = useState(-1);
   const [grid, setGrid] = useState<BeatIntensity[]>([]);
@@ -240,15 +240,22 @@ const Metronome: React.FC<MetronomeProps> = ({ volume, setVolume }) => {
     if (wasZero || currentStepIndex !== 0) return;
     if (!isPlaying || !trainerSettings.enabled) return;
 
+    const { phase, barCount, downBarCount, increment, decrement } = trainerSettings;
     const nextCount = trainerSettings.currentBarTracker + 1;
-    if (nextCount > trainerSettings.barCount) {
-      setBpm(current => Math.min(300, current + trainerSettings.increment));
-      lastSpeedIncreaseRef.current = nextCount;
-      setTrainerSettings(prev => ({ ...prev, currentBarTracker: 1 }));
+    const limit = phase === 'up' ? barCount : downBarCount;
+    if (nextCount > limit) {
+      if (phase === 'up') {
+        setBpm(current => Math.min(300, current + increment));
+        // Without a decrement, stay in the "up" phase forever.
+        setTrainerSettings(prev => ({ ...prev, phase: decrement > 0 ? 'down' : 'up', currentBarTracker: 1 }));
+      } else {
+        setBpm(current => Math.max(20, current - decrement));
+        setTrainerSettings(prev => ({ ...prev, phase: 'up', currentBarTracker: 1 }));
+      }
     } else {
       setTrainerSettings(prev => ({ ...prev, currentBarTracker: nextCount }));
     }
-  }, [currentStepIndex, isPlaying, trainerSettings.enabled, trainerSettings.currentBarTracker, trainerSettings.barCount, trainerSettings.increment]);
+  }, [currentStepIndex, isPlaying, trainerSettings.enabled, trainerSettings.currentBarTracker, trainerSettings.barCount, trainerSettings.increment, trainerSettings.downBarCount, trainerSettings.decrement, trainerSettings.phase]);
 
   useEffect(() => {
     if (mode === 'STANDARD') {
@@ -299,7 +306,7 @@ const Metronome: React.FC<MetronomeProps> = ({ volume, setVolume }) => {
 
   const togglePlay = () => {
     if (!isPlaying) {
-      setTrainerSettings(prev => ({...prev, currentBarTracker: 0}));
+      setTrainerSettings(prev => ({...prev, phase: 'up', currentBarTracker: 0}));
       setCurrentStepIndex(-1);
     } else {
       setCurrentStepIndex(-1);
@@ -589,7 +596,15 @@ const Metronome: React.FC<MetronomeProps> = ({ volume, setVolume }) => {
               {trainerSettings.enabled && (
                 <div className="px-2 pb-2 space-y-2 animate-fade-in">
                   <div className="space-y-1">
-                    <label className="label block">增加量</label>
+                    <label className="label block">每 N 小節</label>
+                    <div className="flex items-center justify-between">
+                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, barCount: Math.max(1, s.barCount - 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Minus size={10}/></button>
+                      <span className="text-xs font-black text-tx">{trainerSettings.barCount}bar</span>
+                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, barCount: Math.min(64, s.barCount + 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Plus size={10}/></button>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="label block">加速 +</label>
                     <div className="flex items-center justify-between">
                       <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, increment: Math.max(1, s.increment - 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Minus size={10}/></button>
                       <span className="text-xs font-black text-warning">+{trainerSettings.increment}</span>
@@ -597,11 +612,19 @@ const Metronome: React.FC<MetronomeProps> = ({ volume, setVolume }) => {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <label className="label block">間隔</label>
+                    <label className="label block">再 N 小節</label>
                     <div className="flex items-center justify-between">
-                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, barCount: Math.max(1, s.barCount - 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Minus size={10}/></button>
-                      <span className="text-xs font-black text-tx">{trainerSettings.barCount}bar</span>
-                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, barCount: Math.min(64, s.barCount + 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Plus size={10}/></button>
+                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, downBarCount: Math.max(1, s.downBarCount - 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Minus size={10}/></button>
+                      <span className="text-xs font-black text-tx">{trainerSettings.downBarCount}bar</span>
+                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, downBarCount: Math.min(64, s.downBarCount + 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Plus size={10}/></button>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="label block">減速 −（0=不減）</label>
+                    <div className="flex items-center justify-between">
+                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, decrement: Math.max(0, s.decrement - 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Minus size={10}/></button>
+                      <span className="text-xs font-black text-warning">−{trainerSettings.decrement}</span>
+                      <button onClick={(e) => { e.stopPropagation(); setTrainerSettings(s => ({...s, decrement: Math.min(20, s.decrement + 1)})); }} className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-bg-hover"><Plus size={10}/></button>
                     </div>
                   </div>
                 </div>
