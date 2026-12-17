@@ -78,12 +78,27 @@ const marchPattern = (): DrumPattern => {
 const defaultBank = (): DrumBank => ({
   active: 'A',
   slots: {
-    A: seedPatternA(),
-    B: marchPattern(),
+    A: marchPattern(),
+    B: seedPatternA(),
     C: emptyPattern(95, 0.2),
     D: emptyPattern(140, 0),
   },
 });
+
+const stepsOf = (p: DrumPattern, voice: DrumVoice): boolean[] =>
+  p.tracks.find(t => t.voice === voice)?.steps ?? [];
+const isBlank = (p: DrumPattern) => p.tracks.every(t => t.steps.every(x => !x));
+// Same grid and same hits on every voice (bpm/volume ignored).
+const patternMatches = (a: DrumPattern, b: DrumPattern): boolean => {
+  if (!Array.isArray(a.subdivisions) || a.subdivisions.join() !== b.subdivisions.join()) return false;
+  return DRUM_VOICE_ORDER.every(v => {
+    const x = stepsOf(a, v), y = stepsOf(b, v);
+    return y.every((val, i) => !!x[i] === val) && x.every((val, i) => !!val === !!y[i]);
+  });
+};
+// The first version of the march (snare + gong only, before cymbal/xiang were added).
+const isGongOnlyMarch = (p: DrumPattern): boolean =>
+  !isBlank(p) && p.tracks.every(t => t.voice === 'snare' || t.voice === 'gong' || t.steps.every(x => !x));
 
 const loadBank = (): DrumBank => {
   try {
@@ -119,12 +134,16 @@ const loadBank = (): DrumBank => {
         });
       }
     });
-    // Older saves have an empty slot B: fill it with the marching groove.
-    // Also upgrade the earlier gong-only version (no cymbal/xiang hits yet).
-    const bTracks = parsed.slots.B.tracks;
-    const bHasExtra = bTracks.some(t => (t.voice === 'cymbal' || t.voice === 'xiang') && t.steps.some(x => x));
-    const bOnlyMarch = bTracks.every(t => t.steps.every(x => !x) || t.voice === 'snare' || t.voice === 'gong');
-    if (!bHasExtra && bOnlyMarch) parsed.slots.B = marchPattern();
+    // Marching groove now lives in slot A. Migrate older saves, never touching
+    // slots the user edited: only an untouched default A (basic four-on-the-floor)
+    // is replaced, and its content is kept by moving it into B when B is
+    // untouched (empty / earlier auto-filled march). A user-edited B stays as is.
+    const { A, B } = parsed.slots;
+    if (patternMatches(A, seedPatternA())) {
+      const bUntouched = isBlank(B) || patternMatches(B, marchPattern()) || isGongOnlyMarch(B);
+      if (bUntouched) parsed.slots.B = A;
+      parsed.slots.A = marchPattern();
+    }
     if (!SLOTS.includes(parsed.active)) parsed.active = 'A';
     return parsed;
   } catch {
