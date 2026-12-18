@@ -59,7 +59,7 @@ const seedPatternA = (): DrumPattern => {
 // Marching groove: 8 beats x 4 sixteenths. O = hit, _ = rest. Gong on beats 1 and 8.
 const MARCH_KICK_SNARE = 'OOOO O__O O_O_ O___ OOOO OO_O OOOO O_O_';
 const marchPattern = (): DrumPattern => {
-  const p = emptyPattern(110, 0, 8, 4);
+  const p = emptyPattern(55, 0, 8, 4);
   const hits = MARCH_KICK_SNARE.replace(/ /g, '');
   const drum = p.tracks.find(t => t.voice === 'snare')!;
   [...hits].forEach((c, i) => { drum.steps[i] = c === 'O'; });
@@ -143,6 +143,8 @@ const loadBank = (): DrumBank => {
       const bUntouched = isBlank(B) || patternMatches(B, marchPattern()) || isGongOnlyMarch(B);
       if (bUntouched) parsed.slots.B = A;
       parsed.slots.A = marchPattern();
+    } else if (patternMatches(A, marchPattern()) && A.bpm === 110) {
+      A.bpm = 55; // march default tempo was lowered from 110 to 55
     }
     if (!SLOTS.includes(parsed.active)) parsed.active = 'A';
     return parsed;

@@ -156,6 +156,16 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
   const getMidiNote = (offset: number) => 60 + offset + transpose;
   const getNoteLabel = (offset: number) => { const midi = getMidiNote(offset); return NOTE_STRINGS[((midi % 12) + 12) % 12]; };
 
+  // 和弦速記以「音名（pitch class）」判對，不限八度；音程訓練仍須精確音高。
+  const pcOf = (m: number) => ((m % 12) + 12) % 12;
+  const chordPcs = useMemo(() => new Set(correctChordNotes.map(pcOf)), [correctChordNotes]);
+  const attemptPcs = useMemo(() => new Set(Array.from(currentAttempt).map(pcOf)), [currentAttempt]);
+  const isCorrectKey = (midi: number) => targetMidiNotes.includes(midi) || chordPcs.has(pcOf(midi));
+  // 公布答案時，只在「使用者沒按到的音」上標出正確位置。
+  const isMissingKey = (midi: number) =>
+    (targetMidiNotes.includes(midi) && !currentAttempt.has(midi)) ||
+    (correctChordNotes.includes(midi) && !attemptPcs.has(pcOf(midi)));
+
   // 音階鎖定：依根音 + 音階類型算出合法音級集合（pitch class 0–11）。
   const scalePitchClasses = useMemo(
     () => new Set(SCALE_INTERVALS[scaleType].map((i: number) => (scaleRoot + i) % 12)),
@@ -278,7 +288,7 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
       attempts++;
       if (attempts > 200) { rootOffset = 0; quality = ChordQuality.MAJOR; intervals = [0, 4, 7]; break; }
     } while (rootOffset + Math.max(...intervals) > maxKeyOffset);
-    setCurrentChordName(`${NOTE_STRINGS[rootOffset % 12]} ${quality}`);
+    setCurrentChordName(`${NOTE_STRINGS[pcOf(60 + rootOffset + currentTranspose)]} ${quality}`);
     setCorrectChordNotes(intervals.map(i => 60 + rootOffset + currentTranspose + i));
     setTimeLeft(quizTimeLimit); setMouseSelection(new Set()); setShowResults(false); synthRef.current?.stopAll();
     setTimeout(() => { isAdvancingRef.current = false; cooldownRef.current = false; }, 500);
@@ -286,14 +296,12 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
 
   useEffect(() => {
     if (quizActive && !showResults && !isAdvancingRef.current && !cooldownRef.current && correctChordNotes.length > 0) {
-      const attempt = Array.from(currentAttempt).sort((a: number, b: number) => a - b);
-      const target = [...correctChordNotes].sort((a: number, b: number) => a - b);
-      if (attempt.length === target.length && attempt.every((v, i) => v === target[i])) {
+      if (attemptPcs.size === chordPcs.size && Array.from(attemptPcs).every(pc => chordPcs.has(pc))) {
         setQuizScore(s => { const next = s + 1; if (next > highScore) { setHighScore(next); localStorage.setItem('chord_quiz_high_score', next.toString()); } return next; });
         generateQuizQuestion();
       }
     }
-  }, [currentAttempt, quizActive, showResults, correctChordNotes]);
+  }, [attemptPcs, chordPcs, quizActive, showResults, correctChordNotes]);
 
   useEffect(() => {
     if (quizActive && timeLeft > 0) timerRef.current = window.setInterval(() => setTimeLeft(t => t - 1), 1000);
@@ -460,10 +468,10 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
                 let displayStyle: React.CSSProperties = { background: 'var(--kbd-white)', borderBottom: '6px solid var(--kbd-white-border)' };
                 let textColor = 'var(--tx-muted)';
                 if (showResults) {
-                  const isCorrect = targetMidiNotes.includes(midi) || correctChordNotes.includes(midi);
+                  const isCorrect = isCorrectKey(midi);
                   if (isInAttempt && isCorrect) { displayStyle = { background: 'linear-gradient(180deg, var(--status-success-soft), var(--status-success))', borderBottom: '8px solid var(--status-success-strong)' }; textColor = 'white'; }
                   else if (isInAttempt && !isCorrect) { displayStyle = { background: 'linear-gradient(180deg, var(--status-danger-soft), var(--status-danger))', borderBottom: '8px solid var(--status-danger-strong)' }; textColor = 'white'; }
-                  else if (!isInAttempt && isCorrect) { displayStyle = { ...displayStyle, outline: '2px solid var(--status-success)', outlineOffset: '-2px' }; }
+                  else if (isMissingKey(midi)) { displayStyle = { ...displayStyle, outline: '2px solid var(--status-success)', outlineOffset: '-2px' }; }
                 } else if (isHardwareHold) { displayStyle = { background: 'linear-gradient(180deg, var(--primary-sub), var(--primary))', borderBottom: '8px solid var(--primary-hover)', boxShadow: '0 0 12px var(--primary-shadow)' }; textColor = 'white'; }
                 else if (isMouseToggled) { displayStyle = { background: 'linear-gradient(180deg, #e0c8a8, #d4a87e)', borderBottom: '6px solid #c8956c', outline: '2px solid rgba(200,149,108,0.4)', outlineOffset: '-2px' }; textColor = 'white'; }
                 else if (isSounding) { displayStyle = { background: 'linear-gradient(180deg, #ecd8c0, #e0c8a8)', borderBottom: '6px solid #d4a87e' }; }
@@ -492,10 +500,10 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
               const leftOffset = ((k.posIndex ?? 0) * whiteKeyWidth) - (blackKeyWidth / 2) + KEYBOARD_PADDING;
               let displayStyle: React.CSSProperties = { background: 'var(--kbd-black)', borderBottom: '6px solid var(--kbd-black-border)' };
               if (showResults) {
-                const isCorrect = targetMidiNotes.includes(midi) || correctChordNotes.includes(midi);
+                const isCorrect = isCorrectKey(midi);
                 if (isInAttempt && isCorrect) displayStyle = { background: 'linear-gradient(180deg, var(--status-success), var(--status-success-strong))', borderBottom: '6px solid var(--status-success-strong)' };
                 else if (isInAttempt && !isCorrect) displayStyle = { background: 'linear-gradient(180deg, var(--status-danger), var(--status-danger-strong))', borderBottom: '6px solid var(--status-danger-strong)' };
-                else if (!isInAttempt && isCorrect) displayStyle = { ...displayStyle, outline: '1px solid var(--status-success)' };
+                else if (isMissingKey(midi)) displayStyle = { ...displayStyle, outline: '1px solid var(--status-success)' };
               } else if (isHardwareHold) displayStyle = { background: 'linear-gradient(180deg, var(--primary), var(--primary-hover))', borderBottom: '6px solid var(--primary-hover)', boxShadow: '0 0 12px var(--primary-shadow-strong)' };
               else if (isMouseToggled) displayStyle = { background: 'linear-gradient(180deg, #b5845e, #a0734d)', borderBottom: '6px solid #8c6342', outline: '1px solid #d4a87e' };
               else if (isSounding) displayStyle = { background: 'linear-gradient(180deg, #a0734d, #8c6342)', borderBottom: '6px solid #6b4c32' };
@@ -620,10 +628,10 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
                 <div className="space-y-1.5">
                   <div className="flex justify-between label">
                     <span>輸入狀態</span>
-                    <span>{currentAttempt.size}/{correctChordNotes.length} 個音符</span>
+                    <span>{Array.from(attemptPcs).filter(pc => chordPcs.has(pc)).length}/{chordPcs.size} 個音符</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-hover)', border: '1px solid var(--bd)' }}>
-                    <div className="h-full rounded-full transition-all duration-300" style={{ width: `${(currentAttempt.size / correctChordNotes.length) * 100}%`, background: 'linear-gradient(90deg, var(--primary), var(--accent))' }}></div>
+                    <div className="h-full rounded-full transition-all duration-300" style={{ width: `${(Array.from(attemptPcs).filter(pc => chordPcs.has(pc)).length / Math.max(chordPcs.size, 1)) * 100}%`, background: 'linear-gradient(90deg, var(--primary), var(--accent))' }}></div>
                   </div>
                 </div>
                 <div className="card-inner p-3 flex items-start gap-2">
