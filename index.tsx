@@ -19,3 +19,10 @@ root.render(
     <App />
   </React.StrictMode>
 );
+
+// Offline support: register the service worker generated at build time (see vite.config.ts).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => { /* ignore */ });
+  });
+}

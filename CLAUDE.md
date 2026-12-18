@@ -103,3 +103,10 @@ GEMINI_API_KEY=your_key_here
 ### 部署
 
 Vite base path 為 `/Earlessly/`（GitHub Pages）。開發伺服器綁定 `0.0.0.0`，允許所有主機（含 ngrok 與 `yuehsheng.github.io`）。
+
+### PWA／離線
+
+- `public/manifest.webmanifest` 與 `public/icons/` 讓網站可「加到主畫面」安裝。
+- `sw-template.js` 是 service worker 範本；`vite.config.ts` 的 `pwa-sw` 外掛在建置時把 dist 內所有檔案清單與內容雜湊版本號填入，輸出成 `dist/sw.js`。每次部署版本號都會變，舊快取自動清掉。
+- 頁面本身走「網路優先、離線用快取」，hash 過的 JS 與圖示走「快取優先」，Tailwind CDN 與字型 CSS 也會快取，離線時才有樣式。
+- `index.tsx` 只在正式版註冊 service worker。

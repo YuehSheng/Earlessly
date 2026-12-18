@@ -159,7 +159,6 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
   // 和弦速記以「音名（pitch class）」判對，不限八度；音程訓練仍須精確音高。
   const pcOf = (m: number) => ((m % 12) + 12) % 12;
   const chordPcs = useMemo(() => new Set(correctChordNotes.map(pcOf)), [correctChordNotes]);
-  const attemptPcs = useMemo(() => new Set(Array.from(currentAttempt).map(pcOf)), [currentAttempt]);
   const isCorrectKey = (midi: number) => targetMidiNotes.includes(midi) || chordPcs.has(pcOf(midi));
   // 公布答案時，只在「使用者沒按到的音」上標出正確位置。
   const isMissingKey = (midi: number) =>
@@ -198,6 +197,7 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
     keyboardMidis.forEach(m => combined.add(m));
     return combined;
   }, [mouseSelection, keyboardMidis]);
+  const attemptPcs = useMemo(() => new Set(Array.from(currentAttempt).map(pcOf)), [currentAttempt]);
 
   const playInternal = (offset: number, chordType?: string, isKeyboard: boolean = false) => {
     const midi = getMidiNote(offset);
