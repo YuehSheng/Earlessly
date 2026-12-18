@@ -387,7 +387,7 @@ const Keyboard: React.FC<KeyboardProps> = ({ isActive, volume }) => {
         {/* Title */}
         <div className="text-center hidden sm:block">
           <h2 className="text-2xl sm:text-3xl font-extrabold gradient-text flex items-center justify-center gap-2 mb-1">
-            <Music size={24} /> 鍵盤控制器
+            <Music size={24} /> 鍵盤大鍵盤
           </h2>
           <p className="text-tx-muted text-xs sm:text-sm">Z排下音域（黑鍵 S D G H J L ;）| Q排上音域（黑鍵 2 3 5 6 7 8 9）| 空白鍵重置</p>
         </div>
