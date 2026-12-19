@@ -130,7 +130,7 @@ export class DrumMachineEngine {
       } else if (tr.muted) {
         continue;
       }
-      const player = DRUM_PLAYERS[tr.voice];
+      const player = DRUM_PLAYERS[tr.sound ?? tr.voice] ?? DRUM_PLAYERS[tr.voice];
       player(this.ctx, time, this.masterGain, tr.volume);
     }
   }

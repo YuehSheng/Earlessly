@@ -260,6 +260,11 @@ export interface DrumTrack {
   volume: number;   // 0..1, per-track gain
   muted: boolean;
   steps: boolean[]; // length = sum(subdivisions)
+  // Sound this row plays with. `voice` stays the row's identity (its default
+  // sound); `sound` lets e.g. the Cymbal rhythm be played on the Xiang voice.
+  // Missing in older saves → plays `voice`.
+  sound?: DrumVoice;
+  solo?: boolean;   // saved per slot; if any row is solo'd, only solo'd rows play
 }
 
 export interface DrumPattern {

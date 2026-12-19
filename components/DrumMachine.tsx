@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Play, Pause, RotateCcw, Volume2, Trash2, Headphones, Sliders, GraduationCap } from 'lucide-react';
 import { DrumMachineEngine } from '../utils/audio/drumMachine';
 import DrumQuiz from './DrumQuiz';
@@ -131,6 +132,10 @@ const loadBank = (): DrumBank => {
             const base = Array.isArray(t.steps) ? t.steps : [];
             t.steps = Array.from({ length: len }, (_, i) => base[i] ?? false);
           }
+          // Sound swap / solo were added later: drop unknown values, default off.
+          if (!t.sound || !DRUM_VOICE_ORDER.includes(t.sound) || t.sound === t.voice) delete t.sound;
+          t.solo = t.solo === true;
+          t.muted = t.muted === true;
         });
       }
     });
@@ -162,14 +167,16 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
   const [bank, setBank] = useState<DrumBank>(loadBank);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState(-1);
-  // Solo is session-scoped, not persisted — it's a monitoring tool, not a pattern attribute.
-  const [solo, setSolo] = useState<boolean[]>(() => DRUM_VOICE_ORDER.map(() => false));
+  // Row whose sound picker is open (index into pattern.tracks), or null.
+  const [soundPickerFor, setSoundPickerFor] = useState<number | null>(null);
   const engineRef = useRef<DrumMachineEngine | null>(null);
 
   const pattern = bank.slots[bank.active];
   const subdivisions = pattern.subdivisions;
   // Start step index of each beat, for grouping the grid by beat.
   const offsets = useMemo(() => beatOffsets(subdivisions), [subdivisions]);
+  // Solo lives on each track (saved with the slot).
+  const solo = useMemo(() => pattern.tracks.map(t => !!t.solo), [pattern.tracks]);
 
   // Persist on every change. localStorage write is cheap enough at this size (~1KB).
   useEffect(() => {
@@ -224,7 +231,23 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
   };
 
   const toggleSolo = (trackIdx: number) => {
-    setSolo(prev => prev.map((s, i) => i === trackIdx ? !s : s));
+    updatePattern(p => ({
+      ...p,
+      tracks: p.tracks.map((t, i) => i === trackIdx ? { ...t, solo: !t.solo } : t),
+    }));
+  };
+
+  // Play this row's rhythm with another voice (rhythm untouched). Picking the
+  // row's own voice clears the override.
+  const setTrackSound = (trackIdx: number, sound: DrumVoice) => {
+    updatePattern(p => ({
+      ...p,
+      tracks: p.tracks.map((t, i) => {
+        if (i !== trackIdx) return t;
+        const { sound: _old, ...rest } = t;
+        return sound === t.voice ? rest : { ...rest, sound };
+      }),
+    }));
   };
 
   const clearPattern = () => {
@@ -282,6 +305,7 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
     if (slot === bank.active) return;
     setBank(prev => ({ ...prev, active: slot }));
     setCurrentStep(-1);
+    setSoundPickerFor(null);
   };
 
   // Preview a single drum sound when user clicks the row label / volume knob.
@@ -292,6 +316,14 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
   };
 
   const anySolo = useMemo(() => solo.some(Boolean), [solo]);
+
+  const pickerTrack = soundPickerFor !== null ? pattern.tracks[soundPickerFor] : undefined;
+  useEffect(() => {
+    if (soundPickerFor === null) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSoundPickerFor(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [soundPickerFor]);
 
   const switchMode = (m: 'free' | 'quiz') => {
     if (m === studioMode) return;
@@ -434,9 +466,9 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
 
       {/* ===== Step grid ===== */}
       <div className="card p-2 sm:p-3 overflow-x-auto">
-        <div className="space-y-1.5" style={{ minWidth: subdivisions.length > 4 ? 1000 : 680 }}>
+        <div className="space-y-1.5" style={{ minWidth: subdivisions.length > 4 ? 1040 : 720 }}>
           {/* Header: one control per beat. Click to cycle that beat's subdivision. */}
-          <div className="flex items-center gap-2 pl-[200px] pr-1">
+          <div className="flex items-center gap-2 pl-[240px] pr-1">
             {subdivisions.map((sub, b) => (
               <div key={b} className="flex flex-col items-stretch" style={{ flex: sub, marginLeft: b > 0 ? 6 : 0 }}>
                 <button
@@ -454,22 +486,34 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
 
           {pattern.tracks.map((track, trackIdx) => {
             const isMuted = (anySolo && !solo[trackIdx]) || (!anySolo && track.muted);
+            const sound = track.sound ?? track.voice;
+            const swapped = sound !== track.voice;
             return (
               <div key={track.voice} className="flex items-center gap-2 card-inner p-1.5 rounded-lg">
-                {/* Row controls: label + M/S + volume — fixed 192px keeps things aligned with header */}
-                <div className="flex items-center gap-1.5 w-[192px] shrink-0">
+                {/* Row controls: sound + M/S + volume — fixed 232px keeps things aligned with header */}
+                <div className="flex items-center gap-1.5 w-[232px] shrink-0">
                   <button
-                    onClick={() => previewVoice(track.voice, track.volume)}
-                    className="w-12 text-left text-xs font-bold cursor-pointer hover:text-primary-sub transition-colors shrink-0"
-                    style={{ color: isMuted ? 'var(--tx-muted)' : 'var(--tx)' }}
-                    title={`試聽 ${track.label}`}
+                    onClick={() => setSoundPickerFor(trackIdx)}
+                    className="relative w-[68px] h-9 px-1.5 rounded-md flex flex-col items-start justify-center leading-tight cursor-pointer transition-colors shrink-0 hover:border-primary"
+                    style={{ background: 'var(--input-bg)', border: `1px solid ${swapped ? 'var(--accent)' : 'var(--bd)'}` }}
+                    title={`${track.label}：換音色（目前 ${DRUM_VOICE_LABELS[sound]}）`}
+                    aria-haspopup="dialog"
+                    aria-label={`${track.label} 音色，目前 ${DRUM_VOICE_LABELS[sound]}，點擊更換`}
                   >
-                    {track.label}
+                    <span className="text-xs font-bold truncate max-w-full" style={{ color: isMuted ? 'var(--tx-muted)' : 'var(--tx)' }}>
+                      {track.label}
+                    </span>
+                    <span className="text-[9px] font-semibold truncate max-w-full" style={{ color: swapped ? 'var(--accent-sub)' : 'var(--tx-muted)' }}>
+                      {DRUM_VOICE_LABELS[sound]} ▾
+                    </span>
+                    {swapped && (
+                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full" style={{ background: 'var(--accent)' }} />
+                    )}
                   </button>
 
                   <button
                     onClick={() => toggleMute(trackIdx)}
-                    className="w-6 h-6 rounded text-[9px] font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
+                    className="w-8 h-8 rounded-md text-[11px] font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
                     style={track.muted
                       ? { background: 'var(--status-danger-bg)', color: 'var(--status-danger)', border: '1px solid var(--status-danger-border)' }
                       : { background: 'var(--input-bg)', color: 'var(--tx-muted)', border: '1px solid var(--bd)' }}
@@ -479,7 +523,7 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
 
                   <button
                     onClick={() => toggleSolo(trackIdx)}
-                    className="w-6 h-6 rounded text-[9px] font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
+                    className="w-8 h-8 rounded-md text-[11px] font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
                     style={solo[trackIdx]
                       ? { background: 'var(--status-warning-bg)', color: 'var(--status-warning)', border: '1px solid var(--status-warning-border)' }
                       : { background: 'var(--input-bg)', color: 'var(--tx-muted)', border: '1px solid var(--bd)' }}
@@ -539,7 +583,7 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
       {/* Footer hint */}
       <div className="flex items-center justify-between text-[11px] text-tx-muted px-1">
         <div className="flex items-center gap-1.5">
-          <Headphones size={11} /> 點軌道名試聽 · M 靜音 / S 獨奏
+          <Headphones size={11} /> 點軌道名換音色 · M 靜音 / S 獨奏（可多軌）
         </div>
         <div className="flex items-center gap-1.5">
           點各拍標頭可切換該拍格數（16分 / 三連音 / 8分）
@@ -547,16 +591,66 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
         <button
           onClick={() => updatePattern(p => ({
             ...p,
-            tracks: p.tracks.map(t => ({ ...t, volume: 0.8, muted: false })),
+            tracks: p.tracks.map(({ sound: _s, ...t }) => ({ ...t, volume: 0.8, muted: false, solo: false })),
           }))}
           className="btn-ghost px-2 py-1 text-[10px] flex items-center gap-1"
         >
-          <RotateCcw size={10} /> 重置音量 / mute
+          <RotateCcw size={10} /> 重置音量 / M / S / 音色
         </button>
       </div>
 
       <div className="h-4 w-full shrink-0"></div>
     </div>
+        )}
+        {studioMode === 'free' && pickerTrack && soundPickerFor !== null && createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            style={{ background: 'rgba(0,0,0,0.45)' }}
+            onClick={() => setSoundPickerFor(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${pickerTrack.label} 音色`}
+              className="w-full sm:max-w-sm p-4 rounded-t-2xl sm:rounded-2xl animate-slide-up"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--bd)' }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="text-sm font-bold">{pickerTrack.label} 這軌用哪個音色？</span>
+                <button
+                  onClick={() => setSoundPickerFor(null)}
+                  className="btn-ghost px-2.5 py-1 text-xs"
+                >完成</button>
+              </div>
+              <p className="text-[11px] text-tx-muted mb-3">節奏不變，只換聲音。點了會試聽。</p>
+              <div className="grid grid-cols-3 gap-2">
+                {DRUM_VOICE_ORDER.map(v => {
+                  const current = (pickerTrack.sound ?? pickerTrack.voice) === v;
+                  const own = v === pickerTrack.voice;
+                  return (
+                    <button
+                      key={v}
+                      onClick={() => {
+                        setTrackSound(soundPickerFor, v);
+                        previewVoice(v, pickerTrack.volume);
+                        setSoundPickerFor(null);
+                      }}
+                      aria-pressed={current}
+                      className="h-12 rounded-lg text-xs font-bold cursor-pointer transition-all flex flex-col items-center justify-center leading-tight"
+                      style={current
+                        ? { background: 'var(--primary-bg)', border: '1px solid var(--primary)', color: 'var(--primary-sub)' }
+                        : { background: 'var(--input-bg)', border: '1px solid var(--bd)', color: 'var(--tx)' }}
+                    >
+                      {DRUM_VOICE_LABELS[v]}
+                      {own && <span className="text-[9px] font-semibold text-tx-muted">原本</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body,
         )}
       </div>
     </div>
