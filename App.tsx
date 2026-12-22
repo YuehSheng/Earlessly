@@ -18,7 +18,9 @@ const TABS = [
 ] as const;
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<Tab>(Tab.METRONOME);
+  // A shared drum pattern link (#drum=…) opens straight on the drum machine.
+  const [activeTab, setActiveTab] = useState<Tab>(() =>
+    location.hash.includes('drum=') ? Tab.DRUM : Tab.METRONOME);
   const [tabKey, setTabKey] = useState(0);
   const [volume, setVolume] = useState(0.5);
   const { theme, toggleTheme } = useTheme();

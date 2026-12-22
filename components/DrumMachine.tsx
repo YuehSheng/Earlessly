@@ -1,9 +1,11 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Play, Pause, RotateCcw, Volume2, Trash2, Headphones, Sliders, GraduationCap } from 'lucide-react';
+import { Play, Pause, RotateCcw, Volume2, Trash2, Headphones, Sliders, GraduationCap, Share2, ClipboardPaste } from 'lucide-react';
 import { DrumMachineEngine } from '../utils/audio/drumMachine';
 import DrumQuiz from './DrumQuiz';
+import { ExportDialog, ImportDialog } from './DrumShareDialogs';
+import { SharedPattern, readHashPattern, clearHashPattern } from '../utils/drumNotation';
 import { DRUM_PLAYERS, DRUM_VOICE_ORDER, DRUM_VOICE_LABELS } from '../utils/audio/drums';
 import { getAudioContext, resumeAudio } from '../utils/audio/context';
 import { DrumBank, DrumPattern, DrumSlot, DrumTrack, BEATS_PER_BAR_OPTIONS, SUBDIVISION_OPTIONS, grooveStepCount, beatOffsets, subLabel, DrumVoice } from '../types';
@@ -169,6 +171,10 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
   const [currentStep, setCurrentStep] = useState(-1);
   // Row whose sound picker is open (index into pattern.tracks), or null.
   const [soundPickerFor, setSoundPickerFor] = useState<number | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  // Import dialog: opened by the 匯入 button, or by a shared link (#drum=…).
+  const [importState, setImportState] = useState<{ text: string; fromLink: boolean } | null>(() =>
+    readHashPattern() ? { text: location.hash, fromLink: true } : null);
   const engineRef = useRef<DrumMachineEngine | null>(null);
 
   const pattern = bank.slots[bank.active];
@@ -182,6 +188,10 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(bank)); } catch { /* quota — ignore */ }
   }, [bank]);
+
+  // A shared link has been read into the import dialog; drop it from the URL so
+  // a reload doesn't ask again.
+  useEffect(() => { clearHashPattern(); }, []);
 
   useEffect(() => {
     engineRef.current = new DrumMachineEngine(step => setCurrentStep(step));
@@ -260,6 +270,32 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
     if (!window.confirm(`將 Pattern ${bank.active} 恢復成預設內容？目前的編輯會被覆蓋。`)) return;
     const fresh = defaultBank().slots[bank.active];
     updatePattern(() => fresh);
+  };
+
+  // Write a shared pattern into a slot (replacing it) and switch to that slot.
+  const importPattern = (slot: DrumSlot, shared: SharedPattern) => {
+    const subs = shared.subdivisions;
+    const total = grooveStepCount(subs);
+    const fresh: DrumPattern = {
+      bpm: shared.bpm ?? 110,
+      swing: shared.swing ?? 0,
+      subdivisions: subs,
+      tracks: DRUM_VOICE_ORDER.map(v => {
+        const t = emptyTrack(v, total);
+        const src = shared.tracks.find(x => x.voice === v);
+        if (!src) return t;
+        return {
+          ...t,
+          steps: Array.from({ length: total }, (_, i) => !!src.steps[i]),
+          ...(src.sound && src.sound !== v ? { sound: src.sound } : {}),
+          ...(src.volume !== undefined ? { volume: src.volume } : {}),
+        };
+      }),
+    };
+    setBank(prev => ({ ...prev, active: slot, slots: { ...prev.slots, [slot]: fresh } }));
+    setCurrentStep(-1);
+    setSoundPickerFor(null);
+    setImportState(null);
   };
 
   const setBpm = (bpm: number) => updatePattern(p => ({ ...p, bpm }));
@@ -462,6 +498,20 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
         >
           <RotateCcw size={12} /> 恢復預設
         </button>
+        <button
+          onClick={() => setExportOpen(true)}
+          className="btn-ghost px-2.5 py-2 flex items-center gap-1.5 text-xs"
+          aria-label="匯出當前 pattern 的鼓譜"
+        >
+          <Share2 size={12} /> 匯出
+        </button>
+        <button
+          onClick={() => setImportState({ text: '', fromLink: false })}
+          className="btn-ghost px-2.5 py-2 flex items-center gap-1.5 text-xs"
+          aria-label="匯入鼓譜"
+        >
+          <ClipboardPaste size={12} /> 匯入
+        </button>
       </div>
 
       {/* ===== Step grid ===== */}
@@ -601,6 +651,19 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
 
       <div className="h-4 w-full shrink-0"></div>
     </div>
+        )}
+        {studioMode === 'free' && exportOpen && (
+          <ExportDialog slot={bank.active} pattern={pattern} onClose={() => setExportOpen(false)} />
+        )}
+        {studioMode === 'free' && importState && (
+          <ImportDialog
+            activeSlot={bank.active}
+            blankSlots={SLOTS.filter(sl => bank.slots[sl].tracks.every(t => t.steps.every(x => !x)))}
+            initialText={importState.text}
+            fromLink={importState.fromLink}
+            onImport={importPattern}
+            onClose={() => setImportState(null)}
+          />
         )}
         {studioMode === 'free' && pickerTrack && soundPickerFor !== null && createPortal(
           <div
