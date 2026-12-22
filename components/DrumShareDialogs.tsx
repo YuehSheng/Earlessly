@@ -70,52 +70,41 @@ const plainStyle = { background: 'var(--input-bg)', border: '1px solid var(--bd)
 // ---------- export ----------
 
 export const ExportDialog: React.FC<{ slot: DrumSlot; pattern: DrumPattern; onClose: () => void }> = ({ slot, pattern, onClose }) => {
-  const [withLink, setWithLink] = useState(true);
-  const [copied, setCopied] = useState(false);
-  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState<'link' | 'text' | null>(null);
+  const [showText, setShowText] = useState(false);
+  const linkRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const shared = useMemo(() => toShared(pattern), [pattern]);
   const empty = shared.tracks.length === 0;
-  const text = useMemo(
-    () => exportText(shared, withLink ? { link: encodeLink(shared) } : {}),
-    [shared, withLink],
-  );
+  const link = useMemo(() => encodeLink(shared), [shared]);
+  const text = useMemo(() => exportText(shared), [shared]);
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-  const onCopy = async () => {
-    if (await copyText(text, areaRef.current)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+  const onCopy = async (what: 'link' | 'text') => {
+    const ok = what === 'link'
+      ? await copyText(link, linkRef.current)
+      : await copyText(text, textRef.current);
+    if (ok) {
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1800);
     }
   };
   const onShare = async () => {
-    try { await navigator.share({ text }); } catch { /* cancelled */ }
+    try { await navigator.share({ url: link }); } catch { /* cancelled */ }
   };
 
   return (
-    <Modal title={`匯出 Pattern ${slot}`} onClose={onClose}>
+    <Modal title={`分享 Pattern ${slot}`} onClose={onClose}>
       {empty ? (
-        <p className="text-sm text-tx-muted">這個槽還沒有任何音符，沒有東西可以匯出。</p>
+        <p className="text-sm text-tx-muted">這個槽還沒有任何音符。</p>
       ) : (
         <>
-          <p className="text-[11px] text-tx-muted mb-2">
-            文字譜用全形字，貼到 LINE 會對齊。對方點連結就能在耳孔無有力打開，也可以把整段文字貼到「匯入」。
-          </p>
-          <textarea
-            ref={areaRef}
-            readOnly
-            value={text}
-            rows={Math.min(12, text.split('\n').length + 1)}
-            className="w-full rounded-lg p-2 text-xs leading-relaxed resize-none"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--bd)', color: 'var(--tx)', fontFamily: 'inherit' }}
-            onFocus={e => e.currentTarget.select()}
-          />
-          <label className="flex items-center gap-2 mt-2 text-xs cursor-pointer select-none">
-            <input type="checkbox" checked={withLink} onChange={e => setWithLink(e.target.checked)} className="w-4 h-4" />
-            附上開啟連結
-          </label>
-          <div className="flex gap-2 mt-3">
-            <button onClick={onCopy} className={`${btnBase} flex-1`} style={primaryStyle}>
-              {copied ? <><Check size={16} /> 已複製</> : <><Copy size={16} /> 複製</>}
+          <p className="text-xs text-tx-muted mb-2">對方點連結就能打開這個鼓譜。</p>
+          {/* Hidden textarea only used as a copy fallback. */}
+          <textarea ref={linkRef} readOnly value={link} className="sr-only" tabIndex={-1} aria-hidden="true" />
+          <div className="flex gap-2">
+            <button onClick={() => onCopy('link')} className={`${btnBase} flex-1`} style={primaryStyle}>
+              {copied === 'link' ? <><Check size={16} /> 已複製</> : <><Copy size={16} /> 複製連結</>}
             </button>
             {canShare && (
               <button onClick={onShare} className={`${btnBase} flex-1`} style={plainStyle}>
@@ -123,6 +112,31 @@ export const ExportDialog: React.FC<{ slot: DrumSlot; pattern: DrumPattern; onCl
               </button>
             )}
           </div>
+
+          <button
+            onClick={() => setShowText(v => !v)}
+            aria-expanded={showText}
+            className="mt-4 text-[11px] text-tx-muted cursor-pointer flex items-center gap-1 hover:text-tx"
+          >
+            <span className="inline-block transition-transform" style={{ transform: showText ? 'rotate(90deg)' : 'none' }}>▸</span>
+            文字譜
+          </button>
+          {showText && (
+            <div className="mt-2">
+              <textarea
+                ref={textRef}
+                readOnly
+                value={text}
+                rows={Math.min(10, text.split('\n').length)}
+                className="w-full rounded-lg p-2 text-xs leading-relaxed resize-none"
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--bd)', color: 'var(--tx)', fontFamily: 'inherit' }}
+                onFocus={e => e.currentTarget.select()}
+              />
+              <button onClick={() => onCopy('text')} className="btn-ghost px-3 py-2 mt-1 text-xs flex items-center gap-1.5">
+                {copied === 'text' ? <><Check size={13} /> 已複製</> : <><Copy size={13} /> 複製文字譜</>}
+              </button>
+            </div>
+          )}
         </>
       )}
     </Modal>
@@ -198,7 +212,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ activeSlot, blankSlo
       {!fromLink && (
         <>
           <p className="text-[11px] text-tx-muted mb-2">
-            貼上別人傳的鼓譜文字或連結。每軌一行，例如「Snare：ＯＯＯＯ　Ｏ＿＿Ｏ」，Ｏ（或 X）是打、＿是空，空格分拍。
+            貼上連結或文字譜。
           </p>
           <textarea
             value={text}

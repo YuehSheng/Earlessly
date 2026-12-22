@@ -501,9 +501,9 @@ const DrumMachine: React.FC<DrumMachineProps> = ({ volume }) => {
         <button
           onClick={() => setExportOpen(true)}
           className="btn-ghost px-2.5 py-2 flex items-center gap-1.5 text-xs"
-          aria-label="匯出當前 pattern 的鼓譜"
+          aria-label="分享當前 pattern"
         >
-          <Share2 size={12} /> 匯出
+          <Share2 size={12} /> 分享
         </button>
         <button
           onClick={() => setImportState({ text: '', fromLink: false })}

@@ -2,7 +2,6 @@
 //
 // Text format (one track per line, one group per beat, full-width so columns
 // line up in chat apps):
-//   耳孔無有力 鼓譜
 //   BPM 55｜8 拍
 //   Snare：ＯＯＯＯ　Ｏ＿＿Ｏ　…
 //   Cymbal（Xiang 音色）：Ｏ＿＿＿　…
@@ -157,7 +156,7 @@ export const decodeLink = (input: string): SharedPattern | null => {
 // ---------- text ----------
 
 export const exportText = (p: SharedPattern, opts: { link?: string } = {}): string => {
-  const lines: string[] = ['耳孔無有力 鼓譜'];
+  const lines: string[] = [];
   const meta = [`BPM ${p.bpm ?? ''}`.trim(), `${p.subdivisions.length} 拍`];
   if (p.swing) meta.push(`Swing ${Math.round(p.swing * 100)}%`);
   lines.push(meta.join('｜'));
